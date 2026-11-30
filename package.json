@@ -16,10 +16,12 @@
     "start": "node scripts/dev.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@supabase/supabase-js": "^2.95.0",
     "@upstash/redis": "^1.36.0",
     "dotenv": "^17.0.0",
     "express": "^5.0.0",
+    "gsap": "^3.15.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "robots-parser": "^3.0.1",

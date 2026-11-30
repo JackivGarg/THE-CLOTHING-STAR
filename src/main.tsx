@@ -4,13 +4,13 @@ import categoryRegistry from '../catalogue-categories.json';
 import './style.css';
 import './discovery.css';
 import {Garment} from './Garment';
-import {BrandWorld} from './BrandWorld';
+import {Icon, RackMarketplace} from './RackMarketplace';
 
 type Variant = {id?: string; size: string | null; colour: string | null; price_minor: number; available?: boolean | null; source_options?: Record<string, string>; observed_at?: string | null; offer_state?: 'ready' | 'last_seen' | 'review_pending' | 'unavailable' | 'preorder' | 'unknown'};
-type Audience = 'men' | 'women' | 'unisex';
-type Product = {id: string; brand: string; title: string; category?: string; source_url?: string | null; image_url?: string | null; observed_at?: string | null; selected_variant: Variant; synthetic?: boolean; audience?: Audience | null; audiences?: Audience[]; match_reason?: string};
-type Results = {mode: string; searchKind?: 'photo'; filters: Record<string, string | number | boolean | string[]>; confirmed: Product[]; unknownDelivery: Product[]; lastSeen: Product[]; coverage: string; total: number; page: number; hasMore: boolean; corrections?: {from: string; to: string}[]};
-type Brand = {slug: string; name: string; product_count?: number};
+export type Audience = 'men' | 'women' | 'unisex';
+export type Product = {id: string; brand: string; title: string; category?: string; source_url?: string | null; image_url?: string | null; observed_at?: string | null; selected_variant: Variant; synthetic?: boolean; audience?: Audience | null; audiences?: Audience[]; match_reason?: string};
+export type Results = {mode: string; searchKind?: 'photo'; filters: Record<string, string | number | boolean | string[]>; confirmed: Product[]; unknownDelivery: Product[]; lastSeen: Product[]; coverage: string; total: number; page: number; hasMore: boolean; corrections?: {from: string; to: string}[]};
+export type Brand = {slug: string; name: string; product_count?: number};
 type Style = Pick<Product, 'id' | 'title' | 'category' | 'image_url' | 'source_url' | 'observed_at'> & {
   last_stock: 'some_available' | 'unavailable' | 'unknown';
 };
@@ -120,6 +120,7 @@ function AllStyles({brand, onSearch}: {brand: Brand; onSearch: () => void}) {
 
 function ProductCard({product, added, full, toggle, saved, toggleSaved}: {product: Product; added: boolean; full: boolean; toggle: () => void; saved: boolean; toggleSaved: () => void}) {
   const variant = product.selected_variant;
+  const extraOptions = Object.entries(variant.source_options ?? {}).filter(([name]) => !/^(size|colou?r)$/i.test(name));
   return <article className="product">
     <div className="product-art"><ProductVisual key={product.image_url} product={product}/></div>
     <div className="product-meta"><span>{product.brand}</span>{product.audience && <span>{audiences[product.audience]}</span>}{product.audiences?.length && <span>{product.audiences.map(value => audiences[value]).join(' / ')}</span>}{product.synthetic && <span>Example</span>}</div>
@@ -127,9 +128,8 @@ function ProductCard({product, added, full, toggle, saved, toggleSaved}: {produc
     {product.match_reason && <p>{product.match_reason}</p>}
     <p className="product-price">{money(variant.price_minor)} <small>item price</small></p>
     <p className="variant-info">{variant.size ? 'Size ' + variant.size : 'Size unknown'} · {variant.colour || 'Colour unknown'}</p>
-    {variant.source_options && Object.keys(variant.source_options).length > 1 && <p className="variant-info">{Object.entries(variant.source_options).map(([name,value]) => name + ': ' + value).join(' · ')}</p>}
+    {extraOptions.length > 0 && <p className="variant-info">{extraOptions.map(([name,value]) => name + ': ' + value).join(' · ')}</p>}
     <OfferCheck product={product}/>
-    {product.source_url && !product.synthetic && <p className="checked-time">Confirm your options and availability on the brand’s site.</p>}
     <div className="result-actions">
       {product.source_url && !product.synthetic && <a className="merchant-link" href={product.source_url} target="_blank" rel="noopener noreferrer">View at brand <Arrow/></a>}
       <button className="card-compare" type="button" aria-pressed={saved} onClick={toggleSaved}>{saved ? 'Saved ✓' : 'Save'}</button>
@@ -139,11 +139,22 @@ function ProductCard({product, added, full, toggle, saved, toggleSaved}: {produc
 }
 
 function App() {
-  const [view, setView] = useState<'discover' | 'brands'>('discover');
+  const [view, setView] = useState<'browse' | 'search' | 'brands'>('browse');
+  const [searchMethod, setSearchMethod] = useState<'text' | 'photo'>('text');
+  const [dark, setDark] = useState(() => {
+    try {
+      const saved = localStorage.getItem('star-theme');
+      if (saved === 'dark' || saved === 'light') return saved === 'dark';
+    } catch {}
+    return matchMedia('(prefers-color-scheme: dark)').matches;
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    try {localStorage.setItem('star-theme', dark ? 'dark' : 'light');} catch {}
+  },[dark]);
   const [form, setForm] = useState<SearchForm>(initial);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [brandsError, setBrandsError] = useState('');
-  const [activeBrand, setActiveBrand] = useState('');
   const [catalogueBrand, setCatalogueBrand] = useState<Brand | null>(null);
   const [result, setResult] = useState<Results | null>(null);
   const [submitted, setSubmitted] = useState<SearchForm | null>(null);
@@ -170,6 +181,16 @@ function App() {
     } catch { return []; }
   });
   const request = useRef<AbortController | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!form.photo) {
+      setPhotoPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(form.photo);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  },[form.photo]);
   const update = <K extends keyof SearchForm>(key: K, value: SearchForm[K]) => {
     setForm(current => ({...current, [key]:value}));
     setError('');
@@ -191,10 +212,10 @@ function App() {
     return () => { controller.abort(); request.current?.abort(); };
   }, []);
 
-  function navigate(target: 'discover' | 'brands', section?: string) {
+  function navigate(target: 'browse' | 'search' | 'brands', section?: string) {
     setView(target);
     requestAnimationFrame(() => {
-      if (section) document.getElementById(section)?.scrollIntoView({behavior:motion(), block:'start'});
+      if (section) document.getElementById(section)?.scrollIntoView({behavior:'instant', block:'start'});
       else window.scrollTo({top:0, behavior:'instant'});
     });
   }
@@ -208,7 +229,8 @@ function App() {
       setResult(null);
       setSubmitted(null);
     }
-    setView('discover');
+    setView('search');
+    setSearchMethod(values.photo ? 'photo' : 'text');
     setLoading(true);
     setError('');
     try {
@@ -240,7 +262,7 @@ function App() {
       if (page === 1) requestAnimationFrame(() => {
         const heading = document.getElementById('results-title');
         heading?.focus({preventScroll:true});
-        heading?.scrollIntoView({behavior:motion(), block:'start'});
+        heading?.scrollIntoView({behavior:'instant', block:'start'});
       });
     } catch (failure) {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'Search is unavailable.');
@@ -250,7 +272,8 @@ function App() {
   }
 
   function browseBrand(slug: string) {
-    navigate('discover','find-your-fit');
+    setSearchMethod('text');
+    navigate('search','find-your-fit');
     void run({...initial, audience:form.audience, brand:slug});
   }
 
@@ -307,24 +330,50 @@ function App() {
       toggleSaved={() => toggleSaved(product)}/>)}</div>;
   }
 
+  function switchSearch(next: 'text' | 'photo') {
+    if (next === searchMethod) return;
+    request.current?.abort();
+    setLoading(false);
+    setResult(null);
+    setSubmitted(null);
+    setSearchMethod(next);
+    setForm(current => ({...current, photo:null, queryMode:'requirements'}));
+    setError('');
+  }
+
   return <>
     <header className="site-header">
-      <a className="wordmark" href="/">THE CLOTHING <b>STAR</b><span className="logo-dot"/></a>
+      <a className="wordmark" href="/" onClick={event => {event.preventDefault();navigate('browse');}}><Icon name="star"/><span>THE CLOTHING<br/><b>STAR</b></span></a>
       <nav aria-label="Main navigation">
-        <button aria-current={view === 'discover' ? 'page' : undefined} onClick={() => navigate('discover')}>Discover</button>
-        <button onClick={() => navigate('discover','find-your-fit')}>Search</button>
-        <button aria-current={view === 'brands' ? 'page' : undefined} onClick={() => {setActiveBrand(''); navigate('brands');}}>Brand radar</button>
+        <button aria-current={view === 'browse' ? 'page' : undefined} onClick={() => navigate('browse')}>The Rack</button>
+        <button aria-current={view === 'search' ? 'page' : undefined} onClick={() => navigate('search')}>Search</button>
+        <button aria-current={view === 'brands' ? 'page' : undefined} onClick={() => navigate('brands')}>Brands</button>
       </nav>
+      <button type="button" className="theme-switch" aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setDark(value => !value)}><Icon name={dark ? 'sun' : 'moon'}/></button>
     </header>
-    {view === 'discover' ? <main>
-      <BrandWorld brands={brands} onBrandExplore={browseBrand} onSearch={() => navigate('discover','find-your-fit')}
-        onBrandInsights={slug => {setActiveBrand(slug); navigate('brands','brand-'+slug);}}/>
+    {view === 'browse' ? <RackMarketplace brands={brands} brandsError={brandsError} dark={dark}
+      onSearch={audience => {update('audience',audience); navigate('search');}} onBrands={() => navigate('brands')}
+      offer={product => <OfferCheck product={product}/>} visual={product => <ProductVisual key={product.image_url} product={product}/>}
+      productActions={product => {
+        const saved = savedProducts.some(item => sameChoice(item,product));
+        const compared = compare.some(item => sameChoice(item,product));
+        return <>
+          {product.source_url && !product.synthetic && <a className="rack-merchant" href={product.source_url} target="_blank" rel="noopener noreferrer">View at brand <Icon name="external"/></a>}
+          <button type="button" className="market-outline" disabled={!product.selected_variant.id} aria-pressed={saved} onClick={() => toggleSaved(product)}>{saved ? 'Saved' : 'Save'}</button>
+          <button type="button" className="market-outline" disabled={compare.length >= 3 && !compared} aria-pressed={compared} onClick={() => toggleCompare(product)}>{compared ? 'Added' : 'Compare'}</button>
+        </>;
+      }}/>
+    : view === 'search' ? <main className="marketplace-search">
       <section className="search-section" id="find-your-fit" aria-labelledby="find-title">
         <div className="search-intro">
-          <h2 id="find-title">Find your fit.</h2>
-          <p>Describe what you want or add a clothing photo. Use the filters to find a match in your size and budget.</p>
+          <h1 id="find-title">Find your fit<span>.</span></h1>
+          <p>Search across the catalogue, then narrow by size, colour and budget.</p>
+          <div className="search-method" role="group" aria-label="Search method">
+            <button type="button" aria-pressed={searchMethod === 'text'} onClick={() => switchSearch('text')}><Icon name="search"/> Text</button>
+            <button type="button" aria-pressed={searchMethod === 'photo'} onClick={() => switchSearch('photo')}><Icon name="camera"/> Photo</button>
+          </div>
         </div>
-        <form className="finder-form" onSubmit={event => {event.preventDefault(); void run(form);}}>
+        <form className="finder-form" onSubmit={event => {event.preventDefault(); if (searchMethod === 'text' || form.photo) void run(form);}}>
           <fieldset className="audience-choice"><legend>Who are you shopping for?</legend>
             {(['','men','women','unisex'] as const).map(value => <label key={value}>
               <input type="radio" name="audience" value={value} checked={form.audience === value} onChange={() => update('audience', value)}/>
@@ -334,15 +383,13 @@ function App() {
               ? 'Includes items labelled unisex. Items without a clear label are excluded.'
               : 'Browse all items, or specify men, women or unisex in your request.'}</p>
           </fieldset>
-          <fieldset className="search-mode"><legend>Search by</legend>
+          {searchMethod === 'text' && <fieldset className="search-mode"><legend>Search by</legend>
             <label><input type="radio" name="query-mode" checked={form.queryMode === 'requirements'} onChange={() => update('queryMode','requirements')}/> What I want</label>
             <label><input type="radio" name="query-mode" checked={form.queryMode === 'title'} onChange={() => update('queryMode','title')}/> Product name</label>
-          </fieldset>
-          <label htmlFor="find">{form.queryMode === 'title' ? 'Product name' : 'What are you looking for?'}</label>
-          <input className="finder-input" id="find" value={form.query} onChange={event => update('query',event.target.value)}
-            maxLength={300} placeholder={form.queryMode === 'title' ? 'Tomato Girl' : 'Hoodie under ₹1,500, size M'}/>
-          <div className="finder-photo">
+          </fieldset>}
+          {searchMethod === 'photo' && <div className="finder-photo">
             <label className="finder-photo-picker">
+              <Icon name="camera"/>
               <span>{form.photo ? 'Change photo' : 'Add a clothing photo'}</span>
               <input type="file" accept="image/jpeg,image/png,image/webp" disabled={loading || photoAvailable === false}
                 aria-describedby="photo-help" onChange={event => {
@@ -361,13 +408,17 @@ function App() {
                 }}/>
             </label>
             {form.photo && <div className="finder-photo-selection">
+              {photoPreview && <img src={photoPreview} alt="Selected search photo"/>}
               <span>{form.photo.name}</span>
               <button type="button" className="finder-clear" onClick={() => update('photo',null)}>Remove</button>
             </div>}
             <p id="photo-help" className="finder-help">{photoAvailable === false
               ? 'Photo search is unavailable for this catalogue.'
               : 'JPEG, PNG or WebP up to 4 MB. The server discards your photo after the search.'}</p>
-          </div>
+          </div>}
+          <label htmlFor="find">{searchMethod === 'photo' ? 'Add details (optional)' : form.queryMode === 'title' ? 'Product name' : 'What are you looking for?'}</label>
+          <input className="finder-input" id="find" value={form.query} onChange={event => update('query',event.target.value)}
+            maxLength={300} placeholder={form.queryMode === 'title' ? 'Tomato Girl' : 'Hoodie under ₹1,500, size M'}/>
           <div className="search-filters">
             <label>Category<select value={form.category} onChange={event => update('category',event.target.value)}>
               <option value="">From search or any</option>{Object.entries(categories).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
@@ -389,20 +440,20 @@ function App() {
           {brandsError && <p className="finder-help">{brandsError}</p>}
           {error && !result && <p role="alert" className="error-message">{error}</p>}
           <div className="finder-actions">
-            <button className="finder-submit" disabled={loading}>{loading && !result ? 'Searching…' : form.photo ? 'Find similar clothes' : 'Search catalogue'} <Arrow/></button>
+            <button className="finder-submit" disabled={loading || (searchMethod === 'photo' && (!form.photo || photoAvailable === false))}>{loading && !result ? 'Searching…' : form.photo ? 'Find similar clothes' : 'Search catalogue'} <Arrow/></button>
             <button type="button" className="finder-clear" onClick={() => {
               request.current?.abort(); setLoading(false); setForm(initial); setError(''); setResult(null); setSubmitted(null);
             }}>Clear search</button>
           </div>
-          <div className="search-examples">{['Hoodie under 1500 size M','Jeans size 32','Black T-shirt'].map(query =>
-            <button type="button" key={query} disabled={loading} onClick={() => void run({...initial,audience:form.audience,query})}>{query}</button>)}</div>
+          {searchMethod === 'text' && <div className="search-examples">{['Hoodie under 1500 size M','Jeans size 32','Black T-shirt'].map(query =>
+            <button type="button" key={query} disabled={loading} onClick={() => void run({...initial,audience:form.audience,query})}>{query}</button>)}</div>}
         </form>
       </section>
       {(result || loading) && <section id="results" className="results-section" aria-busy={loading} aria-labelledby="results-title">
         <div className="section-heading">
           <div><h2 id="results-title" tabIndex={-1}>{result ? result.total.toLocaleString('en-IN') + (result.total === 1 ? ' match' : ' matches') : 'Searching the catalogue'}</h2>
-            {result && <p>{result.coverage}</p>}</div>
-          {result && submitted && <div className="results-tools"><button type="button" className="finder-clear" onClick={() => navigate('discover','find-your-fit')}>Edit search ↑</button><label className="budget-control">Sort by
+            {result && <p>{result.coverage}{result.total > 0 && ' Product photos may show another colour.'}</p>}</div>
+          {result && submitted && <div className="results-tools"><button type="button" className="finder-clear" onClick={() => navigate('search','find-your-fit')}>Edit search ↑</button><label className="budget-control">Sort by
             <select value={submitted.sort} disabled={loading || !!pendingEdits} onChange={event => void run({...submitted, sort:event.target.value as SearchForm['sort']})}>
               <option value="recommended">{result.searchKind === 'photo' ? 'Closest match' : 'Recommended'}</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option>
             </select>
@@ -426,7 +477,7 @@ function App() {
         {loading && <p className="loading-state" role="status">{result ? 'Loading more matches…' : 'Finding matching items…'}</p>}
         {!loading && result?.total === 0 && <div className="empty-state"><h3>No matches for this combination.</h3>
           <p>{result.filters.audience ? 'Audience filters use brand labels. Try Anyone to include items without an audience label, or adjust size, colour or budget.' : 'Try another size or colour, remove a filter, or change your budget.'}</p>
-          <button type="button" className="finder-clear" onClick={() => navigate('discover','find-your-fit')}>Edit search ↑</button>
+          <button type="button" className="finder-clear" onClick={() => navigate('search','find-your-fit')}>Edit search ↑</button>
         </div>}
         {error && result && <p role="alert" className="error-message">{error}</p>}
         {!!shown && result && <div className="results-footer">
@@ -435,9 +486,9 @@ function App() {
         </div>}
       </section>}
     </main> : <main className="brand-page">
-      <div className="brand-title"><h1>Brand radar</h1><p>Explore a brand’s catalogue and keep favourites on this browser.</p></div>
+      <div className="brand-title"><h1>Brands<span>.</span></h1><p>Browse each catalogue and follow the labels you want to see more often.</p></div>
       {brandsError && <p role="alert">{brandsError}</p>}
-      <div className="brand-grid">{brands.map(brand => <article id={'brand-'+brand.slug} className={activeBrand === brand.slug ? 'brand-tile selected' : 'brand-tile'} key={brand.slug}>
+      <div className="brand-grid">{brands.map(brand => <article id={'brand-'+brand.slug} className={catalogueBrand?.slug === brand.slug ? 'brand-tile selected' : 'brand-tile'} key={brand.slug}>
         <div><h2>{brand.name}</h2><button className="follow-button" aria-pressed={following.includes(brand.slug)} onClick={() => toggleFollow(brand.slug)}>{following.includes(brand.slug) ? 'Following' : 'Follow'}</button></div>
         <p>{brand.product_count != null ? brand.product_count.toLocaleString('en-IN') + ' collected products' : 'Explore this label'}</p>
         <button className="text-link" onClick={() => {
@@ -450,7 +501,6 @@ function App() {
         }}>All catalogued styles <Arrow/></button>
       </article>)}</div>
       {catalogueBrand && <AllStyles key={catalogueBrand.slug} brand={catalogueBrand} onSearch={() => browseBrand(catalogueBrand.slug)}/>}
-      <div className="radar-future"><span className="radar-dot"/><div><h2>Weekly activity</h2><p>Weekly drop and price history is not available yet.</p></div></div>
     </main>}
     {savedProducts.length > 0 && <details className="comparison" aria-label="Saved products">
       <summary>Saved products <span>{savedProducts.length}</span></summary>
@@ -477,7 +527,7 @@ function App() {
         {product.source_url && <a href={product.source_url} target="_blank" rel="noopener noreferrer">View at brand <Arrow/></a>}
       </article>)}</div>
     </details>}
-    <footer id="about"><a className="wordmark" href="/">THE CLOTHING <b>STAR</b></a><p>Find the fit. Shop with the brand.</p>
+    <footer id="about"><a className="wordmark" href="/" onClick={event => {event.preventDefault();navigate('browse');}}><Icon name="star"/> THE CLOTHING <b>STAR</b></a>
       <small>{mode.includes('preview') ? 'Local catalogue preview · recorded observations' : mode === 'demo' ? 'Fictional demonstration' : 'Independent streetwear discovery'}</small>
     </footer>
   </>;

@@ -1,26 +1,12 @@
-import React,{useEffect,useId,useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {BAY_SPACING,BRAND_CHAPTERS,damping,exactProgress} from './brand-world/scene';
 import {garmentFits,garmentLayout} from './brand-world/garment-fits';
+import {GarmentPoster} from './brand-world/GarmentPoster';
 import './brand-world/world.css';
 
 export type WorldAsset={brand_slug:string;brand?:string;image_url:string;title:string;source_url?:string;product_id?:string};
 type Props={brands?:{slug:string;name:string;product_count?:number}[];onBrandExplore:(slug:string)=>void;onBrandInsights?:(slug:string)=>void;onSearch?:()=>void};
 type WorldControls={wake:()=>void;focus:(focused:boolean)=>void};
-
-function GarmentPoster({asset}: {asset: WorldAsset}) {
-  const id = useId();
-  const fit = garmentFits[asset.brand_slug];
-  if (!fit) return null;
-  const {left, top, right, bottom} = garmentLayout(fit);
-  const pad = (right - left) * .13;
-  return <svg className="world-poster-garment" role="img" aria-label={asset.title}
-    viewBox={`${left - pad} ${top - pad} ${right - left + pad * 2} ${bottom - top + pad * 2}`}>
-    <defs><clipPath id={id}><polygon points={fit.outline.map(point => point.join(',')).join(' ')}/></clipPath></defs>
-    <g transform={fit.angle ? `rotate(${-fit.angle * 180 / Math.PI} ${fit.collar.join(' ')})` : undefined}>
-      <image href={asset.image_url} width={fit.size[0]} height={fit.size[1]} clipPath={`url(#${id})`}/>
-    </g>
-  </svg>;
-}
 
 export function BrandWorld({brands=[],onBrandExplore,onBrandInsights,onSearch}:Props){
  const scrollArea=useRef<HTMLDivElement>(null),host=useRef<HTMLDivElement>(null),controller=useRef<WorldControls|null>(null),activeRef=useRef(0),exploreRef=useRef(onBrandExplore);
