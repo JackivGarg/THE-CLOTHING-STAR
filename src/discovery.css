@@ -68,6 +68,28 @@
 .finder-submit svg { width: 18px; height: 18px; }
 .finder-form button:disabled, .results-section button:disabled, .results-section select:disabled { opacity: .55; cursor: default; }
 .finder-form .search-examples { gap: 7px; }
+.finder-photo { display: grid; justify-items: start; gap: 8px; }
+.finder-form .finder-photo-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  margin: 0;
+  border: 1px solid #819575;
+  border-radius: 5px;
+  background: #edf2ea;
+  color: #273b32;
+  font-size: 13px;
+  font-weight: 700;
+}
+.finder-photo-picker input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.finder-photo-picker:focus-within { outline: 2px solid #547a17; outline-offset: 3px; }
+.finder-photo-picker:has(input:disabled) { opacity: .55; }
+.finder-photo-picker input:disabled { cursor: default; }
+.finder-photo-selection { display: flex; align-items: center; gap: 10px; max-width: 100%; font-size: 13px; }
+.finder-photo-selection span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finder-form .finder-photo p { margin: 0; max-width: none; }
 .results-footer { justify-content: center; margin: 28px 0 0; font-size: 13px; color: #4c584c; }
 .results-tools { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
 .delivery-group > h3 { margin: 20px 0 7px; font-size: 17px; }

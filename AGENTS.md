@@ -3,7 +3,7 @@
 ## Authority and scope
 
 - Follow the user's latest request first. This folder is an implementation handoff, not an instruction to deploy or provision services immediately.
-- Current approved design: TEXT-FIRST discovery across ten starter brands, later configurable to forty. Image search is explicitly deferred. Do not add upload buttons that imply a working image-search service.
+- Current product direction: search Indian streetwear by text or clothing photo, compare results and visit the merchant. Keep the marketplace focused on shopping discovery.
 - Read README.md and the linked designs before implementation. Keep open assumptions visible in OPEN_DECISIONS.md.
 - The user has authorized implementation. This repository now contains executable application code, collectors and database migrations; inspect their actual status before changing them.
 - Prefer reversible local work. Do not contact brands, send email, provision paid resources, change plans, enter contracts, or publish a site without applicable user authorization. Do not ask again for actions already authorized.
@@ -15,7 +15,7 @@
 3. Preserve hard category, selected-size, colour, material, return and budget requirements. Unsupported unknowns cannot silently pass a hard filter.
 4. Budget mode is explicit: item price or delivered total. Default to delivered total, with a transparent unknown-cost alternative group when necessary.
 5. Never infer material, GSM, physical quality, exact fit, stock, refund rights or a confirmed print from a picture or generic marketing copy.
-6. Affiliate commission must not influence organic ranking. Distinguish sponsored placement if added later.
+6. Use plain merchant links. Rank results by how well they match the shopper's request and catalogue evidence.
 7. Stock/price/policy source and checked time must remain visible. A refresh does not reserve inventory or guarantee checkout.
 8. Initial comparison assumes ONE item purchased from EACH merchant independently. Do not combine carts across brands to unlock shipping thresholds.
 9. Product photos are allowed only according to the applicable source/content-use rights. Public reachability and robots permission are not a blanket image licence.
@@ -47,7 +47,7 @@
 ## Free-first and completion discipline
 
 - Remain on genuine free plans. Add usage limits and degradation paths before traffic, not after a bill.
-- No LLM or vision call per product/search in v1. Use rule-based extraction and Postgres full-text search.
+- Use rule-based catalogue extraction and local inference for photo search. Process query photos in memory and discard them after the request.
 - No cash rewards, wallet balances, order streaks or alerts before their funding/data-update mechanisms exist.
 - Do not add a keepalive solely to defeat a provider's free-tier inactivity rules.
 - Measure required functionality using the acceptance cases. Record tests appropriate to the actual build; do not claim tests passed without executing them.

@@ -1,8 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasMultipleChoices,parseQuery,search,unsupportedQuery } from '../server/search';
+import { hasMultipleChoices,parseQuery,search,unsupportedQuery,type Product,type Variant } from '../server/search';
 import { demo } from '../server/demo';
 import { interpretQuery } from '../server/shopper-query';
+
+test('photo ranking selects the closest variant among those that match the request', () => {
+  const base = demo[0].variants[0];
+  const product = {...demo[0], variants:[
+    {...base, id:'matching-photo-wrong-size', size:'L', colour:'blue'},
+    {...base, id:'matching-photo', size:'M', colour:'blue'},
+    {...base, id:'cheaper', size:'M', colour:'black', price_minor:99000},
+  ]};
+  const score = (_product: Product, variant: Variant) => variant.colour === 'blue' ? 0.9 : 0.3;
+  const filters = {...parseQuery('hoodie size M under 1500'), priceMode:'item' as const};
+  const results = search([product], filters, 1, 'recommended', [], undefined, score);
+  assert.equal(results.confirmed[0].selected_variant.id, 'matching-photo');
+  const black = search([product], {...filters, colour:'black'}, 1, 'recommended', [], undefined, score);
+  assert.equal(black.confirmed[0].selected_variant.id, 'cheaper');
+});
 test('parses a concrete request and money correctly',()=>{assert.deepEqual(parseQuery('black hoodies with racing prints under 1.5k size M'),{priceMode:'delivered',category:'hoodie',colour:'black',theme:'racing',printTheme:'racing',budget:150000,budgetExclusive:true,size:'M'});});
 test('unknown delivery cannot satisfy a delivered budget',()=>{const result=search(demo,parseQuery('black racing hoodie under 1500 size M'));assert.equal(result.confirmed.length,0);assert.equal(result.unknownDelivery.length,2);});
 test('size and colour must match the same available variant',()=>{const result=search(demo,{category:'hoodie',colour:'black',size:'L',priceMode:'item'});assert.deepEqual(result.confirmed.map(p=>p.id),['sample-3']);});

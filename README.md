@@ -6,7 +6,7 @@ The Clothing Star is a fashion discovery platform for shoppers who want to explo
 
 ## Find your fit
 
-Search for something specific, like a black oversized hoodie in size M, or explore by brand and category. Filters help narrow the choices by audience, colour, size and price.
+Search for something specific, like a black oversized hoodie in size M, or upload a clothing photo to find similar styles. Filters work with both search modes, so you can narrow the choices by brand, category, colour, size and price.
 
 Browse styles, save favourites and compare up to three products. When something feels right, visit the brand's store to buy it.
 

@@ -7,7 +7,12 @@ import { buildSearchIndex, hasMultipleChoices, PAGE_SIZE, parseQuery, search, un
 import { interpretQuery } from './shopper-query';
 import { applyReviewedCatalogue, type ReviewSnapshot } from './catalogue-reviews';
 import { publishedMarketplace } from './published-marketplace';
-const app=express(); app.use(express.json({limit:'8kb'}));
+import { loadPhotoSearch, PhotoSearchError } from './photo-search';
+const app=express();
+const photoPath = '/api/v1/search/photo';
+const isPhotoPath = (path: string) => path.toLowerCase().replace(/\/$/, '') === photoPath;
+const photoJson = express.json({limit:'6mb'});
+const textJson = express.json({limit:'8kb'});
 const previewPath=process.env.CATALOGUE_PREVIEW_PATH || 'data/catalogue/local-preview.json';
 const preview=process.env.NODE_ENV!=='production' && process.env.CATALOGUE_LOCAL_PREVIEW!=='false' && fs.existsSync(previewPath)?JSON.parse(fs.readFileSync(previewPath,'utf8')) as {created_at:string;products:Product[]}:null;
 const serverKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -22,9 +27,12 @@ const reviews = preview && fs.existsSync(reviewPath) ? JSON.parse(fs.readFileSyn
 const reviewedPreview = preview && reviews ? applyReviewedCatalogue(preview.products, reviews) : null;
 const localProducts = reviewedPreview?.products ?? preview?.products ?? demo;
 const localIndex = buildSearchIndex(localProducts);
+const encodePhoto = preview || loadPublishedMarketplace || !supabase
+  ? loadPhotoSearch(process.env.PHOTO_SEARCH_MODELS || 'data/photo-search') : null;
+app.use((req, res, next) => (isPhotoPath(req.path) ? photoJson : textJson)(req, res, next));
 app.get('/api/v1/status',(_req,res)=>res.json({mode,cache:loadPublishedMarketplace?'30-second published snapshot':'disabled',product_count:preview?localProducts.length:null,source:preview?'Verified local collection snapshots with optional reviewed offers.':'Published Supabase catalogue',snapshot_created_at:preview?.created_at??null,
  reviewed_catalogue:reviewedPreview ? {...reviewedPreview.counts, exported_at:reviews?.exported_at} : null,
- hosted_reviewed_search:!!loadPublishedMarketplace}));
+ hosted_reviewed_search:!!loadPublishedMarketplace, photo_search:!!encodePhoto}));
 app.get('/api/v1/brands',async(_req,res)=>{
  try {
   if (preview || loadPublishedMarketplace) {
@@ -89,8 +97,13 @@ app.get('/api/v1/brands/:slug/catalogue', async (req, res) => {
    res.status(503).json({error:'This brand’s catalogue is temporarily unavailable.'});
  }
 });
-app.post('/api/v1/search',async(req,res)=>{
- const query = req.body?.query;
+app.post(['/api/v1/search', photoPath],async(req,res)=>{
+ const byPhoto = isPhotoPath(req.path);
+ if (byPhoto && !encodePhoto) {
+   res.status(503).json({error:'Photo search is unavailable right now. Try searching by text.'});
+   return;
+ }
+ const query = req.body?.query ?? (byPhoto ? '' : undefined);
  if (typeof query !== 'string' || query.length > 300) {
    res.status(400).json({error:'Enter a query of up to 300 characters.'}); return;
  }
@@ -132,9 +145,13 @@ app.post('/api/v1/search',async(req,res)=>{
    res.status(422).json({error:'Choose a budget between ₹1 and ₹10,00,000.'}); return;
  }
  try {
+  const request = new AbortController();
+  if (byPhoto) res.once('close', () => request.abort());
+  const photoScore = byPhoto ? await encodePhoto!(req.body?.photo, request.signal) : undefined;
+  const photoDetails = byPhoto ? {searchKind:'photo'} : {};
   if (loadPublishedMarketplace) {
     const {products, index} = await loadPublishedMarketplace();
-    res.json({mode:'catalogue', filters, corrections, ...search(products, filters, page, sort, favouriteBrands, index),
+    res.json({mode:'catalogue', filters, corrections, ...photoDetails, ...search(products, filters, page, sort, favouriteBrands, index, photoScore),
       coverage:'Published catalogue. Check the brand for current details.'});
     return;
   }
@@ -159,7 +176,20 @@ app.post('/api/v1/search',async(req,res)=>{
    res.json({mode, filters, corrections, ...data, coverage:'Published catalogue. Check the brand for current details.'});
    return;
   }
-  res.json({mode,filters,corrections,...search(localProducts,filters,page,sort,favouriteBrands,localIndex),coverage:preview?'Prices and stock are from the dated catalogue snapshots. Check the brand for current details.':'Fictional examples only. No live products.'});
- }catch{res.status(503).json({error:'Catalogue is temporarily unavailable. Please try again.'});}
+  res.json({mode,filters,corrections,...photoDetails,...search(localProducts,filters,page,sort,favouriteBrands,localIndex,photoScore),coverage:preview?'Prices and stock are from the dated catalogue snapshots. Check the brand for current details.':'Fictional examples only. No live products.'});
+ }catch(error){
+   if (res.destroyed) return;
+   if (error instanceof PhotoSearchError) {
+     res.status(error.status).json({error:error.message});
+     return;
+   }
+   res.status(503).json({error:'Catalogue is temporarily unavailable. Please try again.'});
+ }
 });
+const handlePhotoBodyError: express.ErrorRequestHandler = (error, req, res, next) => {
+  if (!isPhotoPath(req.path)) return next(error);
+  const tooLarge = error.type === 'entity.too.large';
+  res.status(tooLarge ? 413 : 400).json({error:tooLarge ? 'Choose a photo up to 4 MB.' : 'The photo could not be read.'});
+};
+app.use(handlePhotoBodyError);
 app.listen(Number(process.env.PORT||3001),'127.0.0.1',()=>console.log('Local API listening on 127.0.0.1'));

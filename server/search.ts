@@ -149,7 +149,8 @@ export function buildSearchIndex(products: Product[]) {
   return {entries, postings};
 }
 
-export function search(products: Product[], filters: Filters, page = 1, sort: Sort = 'recommended', favouriteBrands: string[] = [], index = buildSearchIndex(products)) {
+export function search(products: Product[], filters: Filters, page = 1, sort: Sort = 'recommended', favouriteBrands: string[] = [],
+  index = buildSearchIndex(products), photoScore?: (product: Product, variant: Variant) => number | undefined) {
   const tokens = titleWords(filters.title ?? '');
   const phrase = tokens.join(' ');
   const favourites = new Set(favouriteBrands.map(brand => brand.toLowerCase()));
@@ -182,44 +183,54 @@ export function search(products: Product[], filters: Filters, page = 1, sort: So
       if (!tokens.every(token => words.has(token))) return [];
     }
     const garmentColour = product.garment_colour_evidence?.value_text;
-    const eligible = eligibleVariants(product, filters);
+    const eligible = eligibleVariants(product, filters).flatMap(variant => {
+      const similarity = photoScore ? photoScore(product, variant) : 0;
+      return similarity === undefined ? [] : [{variant, similarity}];
+    });
     if (!eligible.length) return [];
     const facetValues = {
       brand:[product.brand_slug ?? product.brand], category:[product.category],
-      size:eligible.flatMap(v => v.size ? [sizeKey(v.size)] : []),
-      colour:eligible.flatMap(v => (v.colour ?? garmentColour) ? [colourKey((v.colour ?? garmentColour)!)] : []),
+      size:eligible.flatMap(({variant}) => variant.size ? [sizeKey(variant.size)] : []),
+      colour:eligible.flatMap(({variant}) => {
+        const colour = variant.colour ?? garmentColour;
+        return colour ? [colourKey(colour)] : [];
+      }),
     };
     for (const key of Object.keys(facets) as (keyof typeof facets)[]) {
       for (const value of new Set(facetValues[key])) facets[key].set(value, (facets[key].get(value) ?? 0) + 1);
     }
-    const variant = eligible.reduce((best, candidate) => {
+    const {variant, similarity} = eligible.reduce((bestMatch, match) => {
+      if (match.similarity !== bestMatch.similarity) return match.similarity > bestMatch.similarity ? match : bestMatch;
+      const candidate = match.variant;
+      const best = bestMatch.variant;
       const freshness = Number(isCurrent(candidate, product.synthetic)) - Number(isCurrent(best, product.synthetic));
-      if (freshness) return freshness > 0 ? candidate : best;
+      if (freshness) return freshness > 0 ? match : bestMatch;
       return candidate.price_minor < best.price_minor ||
-        (candidate.price_minor === best.price_minor && candidate.id.localeCompare(best.id) < 0) ? candidate : best;
+        (candidate.price_minor === best.price_minor && candidate.id.localeCompare(best.id) < 0) ? match : bestMatch;
     });
     const title = name.join(' ');
     const titleMatch = phrase && title === phrase ? 2 : phrase && ` ${title} `.includes(` ${phrase} `) ? 1 : 0;
     return [{
       product: {...product, selected_variant: variant.colour == null && garmentColour ? {...variant, colour:garmentColour} : variant,
-        match_reason: filters.sku ? 'Exact merchant SKU' : related ? 'Related design found in product details' :
+        match_reason: photoScore ? 'Photo matched to catalogue details' : filters.sku ? 'Exact merchant SKU' : related ? 'Related design found in product details' :
           direct.length ? fieldReasons[Math.min(...direct)] : titleMatch ? 'Product name' : undefined},
       related: Number(related),
       current: Number(isCurrent(variant, product.synthetic)),
+      similarity,
       relevance: direct.reduce((sum, weight) => sum + weight * 10, 0) + Number(audienceMatch) * 3 + titleMatch,
       favourite: Number(favourites.has(product.brand.toLowerCase()) || (!!product.brand_slug && favourites.has(product.brand_slug))),
       details: Number(!!variant.size) + Number(!!variant.colour) + Number(!!product.image_url),
     }];
   });
   const direction = sort === 'price-desc' ? -1 : 1;
-  matches.sort((a,b) => (sort === 'recommended' ? b.current - a.current || a.related - b.related || b.relevance - a.relevance || b.favourite - a.favourite || b.details - a.details : 0)
+  matches.sort((a,b) => (sort === 'recommended' ? b.similarity - a.similarity || b.current - a.current || a.related - b.related || b.relevance - a.relevance || b.favourite - a.favourite || b.details - a.details : 0)
     || direction * (a.product.selected_variant.price_minor - b.product.selected_variant.price_minor)
     || a.product.id.localeCompare(b.product.id));
   if (sort === 'recommended' && !filters.brand) {
     const seen = new Set<string>();
     // Diversify the first page within the strongest remaining relevance tier.
     for (let i = 0; i < Math.min(PAGE_SIZE, matches.length); i++) {
-      const candidate = matches.findIndex((item, j) => j >= i && item.current === matches[i].current && item.related === matches[i].related &&
+      const candidate = matches.findIndex((item, j) => j >= i && item.similarity === matches[i].similarity && item.current === matches[i].current && item.related === matches[i].related &&
         item.relevance === matches[i].relevance && item.favourite === matches[i].favourite
         && !seen.has(item.product.brand.toLowerCase()));
       if (candidate > i) matches.splice(i, 0, matches.splice(candidate, 1)[0]);

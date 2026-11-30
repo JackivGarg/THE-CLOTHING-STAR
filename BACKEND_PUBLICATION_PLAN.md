@@ -38,6 +38,5 @@ Read-only checks against Supabase project `cvziesdqhxhahiqladlg` at approximatel
 - **Weekly price headlines** need two real consecutive accepted snapshots with compatible scope, adequate paired-variant coverage and the documented sample thresholds. Continue collecting eligible history as soon as possible.
 - **Delivered price, returns and ready-to-ship filters** need applicable reviewed shipping/return rules and fresh offer/fulfilment evidence. Keep item-price and last-seen browsing available wherever supported.
 - **Broader nine-brand coverage** needs further offer and section verification. A release claim covering all nine brands needs representative, usable inventory across them and a dated coverage report.
-- **Affiliate revenue** needs merchant/network approval and a tested attribution link for each participating programme. Ordinary merchant click-through can launch first.
 
 The existing [backend completion plan](BACKEND_COMPLETION_PLAN.md) defines ranking and coverage rules. The [marketplace workflow](MARKETPLACE_PREVIEW_WORKFLOW.md) describes the current preview, photo pilot and weekly tooling. This document records release planning only.

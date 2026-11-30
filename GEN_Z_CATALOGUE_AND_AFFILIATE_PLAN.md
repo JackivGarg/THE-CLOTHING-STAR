@@ -1,5 +1,7 @@
 # Data collection and affiliate rollout for 20 Gen Z brands
 
+The 30 November product decision focuses The Clothing Star on discovery by text or clothing photo. Treat the affiliate sections below as historical research. Catalogue intake and release can proceed on the strength of their data and source coverage.
+
 Checked 21 November 2026 IST. This plan is the data workstream for [backend publication](BACKEND_PUBLICATION_PLAN.md). The scope is 20 unique brands. Nine already have catalogue rows, ten are new to this database and Snitch returns for a fresh source review. Keep India, INR and the merchant checkout as the initial scope. Select the streetwear range within broad fashion stores and show the scope to shoppers.
 
 ## Current state and work order

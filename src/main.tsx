@@ -9,7 +9,7 @@ import {BrandWorld} from './BrandWorld';
 type Variant = {id?: string; size: string | null; colour: string | null; price_minor: number; available?: boolean | null; source_options?: Record<string, string>; observed_at?: string | null; offer_state?: 'ready' | 'last_seen' | 'review_pending' | 'unavailable' | 'preorder' | 'unknown'};
 type Audience = 'men' | 'women' | 'unisex';
 type Product = {id: string; brand: string; title: string; category?: string; source_url?: string | null; image_url?: string | null; observed_at?: string | null; selected_variant: Variant; synthetic?: boolean; audience?: Audience | null; audiences?: Audience[]; match_reason?: string};
-type Results = {mode: string; filters: Record<string, string | number | boolean | string[]>; confirmed: Product[]; unknownDelivery: Product[]; lastSeen: Product[]; coverage: string; total: number; page: number; hasMore: boolean; corrections?: {from: string; to: string}[]};
+type Results = {mode: string; searchKind?: 'photo'; filters: Record<string, string | number | boolean | string[]>; confirmed: Product[]; unknownDelivery: Product[]; lastSeen: Product[]; coverage: string; total: number; page: number; hasMore: boolean; corrections?: {from: string; to: string}[]};
 type Brand = {slug: string; name: string; product_count?: number};
 type Style = Pick<Product, 'id' | 'title' | 'category' | 'image_url' | 'source_url' | 'observed_at'> & {
   last_stock: 'some_available' | 'unavailable' | 'unknown';
@@ -17,9 +17,9 @@ type Style = Pick<Product, 'id' | 'title' | 'category' | 'image_url' | 'source_u
 type BrandCatalogue = {styles: Style[]; total: number; hasMore: boolean};
 type SearchForm = {
   query: string; queryMode: 'requirements' | 'title'; audience: Audience | ''; category: string; brand: string; size: string;
-  colour: string; budget: string; priceMode: 'delivered' | 'item'; sort: 'recommended' | 'price-asc' | 'price-desc';
+  colour: string; budget: string; priceMode: 'delivered' | 'item'; sort: 'recommended' | 'price-asc' | 'price-desc'; photo: File | null;
 };
-const initial: SearchForm = {query:'', queryMode:'requirements', audience:'', category:'', brand:'', size:'', colour:'', budget:'', priceMode:'delivered', sort:'recommended'};
+const initial: SearchForm = {query:'', queryMode:'requirements', audience:'', category:'', brand:'', size:'', colour:'', budget:'', priceMode:'delivered', sort:'recommended', photo:null};
 const audiences = {men:'Men', women:'Women', unisex:'Unisex'} as const;
 const categories: Record<string, string> = Object.fromEntries(
   categoryRegistry.map(category => [category.slug, category.label])
@@ -29,6 +29,19 @@ const money = (minor: number) => '₹' + (minor / 100).toLocaleString('en-IN');
 const motion = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
 const sameChoice = (left: Product, right: Product) =>
   left.id === right.id && left.selected_variant.id === right.selected_variant.id;
+
+function readPhoto(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const bytes = typeof reader.result === 'string' ? reader.result.split(',')[1] : undefined;
+      if (bytes) resolve(bytes);
+      else reject(new Error('The photo could not be read.'));
+    };
+    reader.onerror = () => reject(new Error('The photo could not be read.'));
+    reader.readAsDataURL(file);
+  });
+}
 
 function OfferCheck({product}: {product: Product}) {
   const variant = product.selected_variant;
@@ -137,6 +150,7 @@ function App() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState('');
+  const [photoAvailable, setPhotoAvailable] = useState<boolean | null>(null);
   const [compare, setCompare] = useState<Product[]>([]);
   const [savedProducts, setSavedProducts] = useState<Product[]>(() => {
     try {
@@ -163,6 +177,9 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController();
+    fetch('/api/v1/status', {signal:controller.signal}).then(async response => {
+      if (response.ok) setPhotoAvailable((await response.json()).photo_search === true);
+    }).catch(() => {});
     fetch('/api/v1/brands', {signal:controller.signal}).then(async response => {
       if (!response.ok) throw Error('Brand list unavailable');
       const data = await response.json();
@@ -195,12 +212,14 @@ function App() {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch('/api/v1/search', {
+      const photo = values.photo ? await readPhoto(values.photo) : undefined;
+      if (controller.signal.aborted) return;
+      const response = await fetch(values.photo ? '/api/v1/search/photo' : '/api/v1/search', {
         method:'POST',
         headers:{'Content-Type':'application/json'},
         signal:controller.signal,
         body:JSON.stringify({
-          query:values.query.trim(), queryMode:values.queryMode, page, sort:values.sort,
+          query:values.query.trim(), queryMode:values.queryMode, page, sort:values.sort, photo,
           favouriteBrands:brands.filter(brand => following.includes(brand.slug)).map(brand => brand.name),
           filters:{
             brand:values.brand || undefined, category:values.category || undefined, audience:values.audience || undefined,
@@ -302,9 +321,8 @@ function App() {
         onBrandInsights={slug => {setActiveBrand(slug); navigate('brands','brand-'+slug);}}/>
       <section className="search-section" id="find-your-fit" aria-labelledby="find-title">
         <div className="search-intro">
-          <span className="search-eyebrow">THE PERSONAL SHORTLIST</span>
           <h2 id="find-title">Find your fit.</h2>
-          <p>Describe what you want, search an item by name, or use the filters on their own.</p>
+          <p>Describe what you want or add a clothing photo. Use the filters to find a match in your size and budget.</p>
         </div>
         <form className="finder-form" onSubmit={event => {event.preventDefault(); void run(form);}}>
           <fieldset className="audience-choice"><legend>Who are you shopping for?</legend>
@@ -323,6 +341,33 @@ function App() {
           <label htmlFor="find">{form.queryMode === 'title' ? 'Product name' : 'What are you looking for?'}</label>
           <input className="finder-input" id="find" value={form.query} onChange={event => update('query',event.target.value)}
             maxLength={300} placeholder={form.queryMode === 'title' ? 'Tomato Girl' : 'Hoodie under ₹1,500, size M'}/>
+          <div className="finder-photo">
+            <label className="finder-photo-picker">
+              <span>{form.photo ? 'Change photo' : 'Add a clothing photo'}</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={loading || photoAvailable === false}
+                aria-describedby="photo-help" onChange={event => {
+                  const photo = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  if (!photo) return;
+                  if (photo.size > 4 * 1024 * 1024) {
+                    setError('Choose a photo up to 4 MB.');
+                    return;
+                  }
+                  if (!['image/jpeg','image/png','image/webp'].includes(photo.type)) {
+                    setError('Choose a JPEG, PNG or WebP image.');
+                    return;
+                  }
+                  update('photo', photo);
+                }}/>
+            </label>
+            {form.photo && <div className="finder-photo-selection">
+              <span>{form.photo.name}</span>
+              <button type="button" className="finder-clear" onClick={() => update('photo',null)}>Remove</button>
+            </div>}
+            <p id="photo-help" className="finder-help">{photoAvailable === false
+              ? 'Photo search is unavailable for this catalogue.'
+              : 'JPEG, PNG or WebP up to 4 MB. The server discards your photo after the search.'}</p>
+          </div>
           <div className="search-filters">
             <label>Category<select value={form.category} onChange={event => update('category',event.target.value)}>
               <option value="">From search or any</option>{Object.entries(categories).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
@@ -344,7 +389,7 @@ function App() {
           {brandsError && <p className="finder-help">{brandsError}</p>}
           {error && !result && <p role="alert" className="error-message">{error}</p>}
           <div className="finder-actions">
-            <button className="finder-submit" disabled={loading}>{loading && !result ? 'Searching…' : 'Search catalogue'} <Arrow/></button>
+            <button className="finder-submit" disabled={loading}>{loading && !result ? 'Searching…' : form.photo ? 'Find similar clothes' : 'Search catalogue'} <Arrow/></button>
             <button type="button" className="finder-clear" onClick={() => {
               request.current?.abort(); setLoading(false); setForm(initial); setError(''); setResult(null); setSubmitted(null);
             }}>Clear search</button>
@@ -359,7 +404,7 @@ function App() {
             {result && <p>{result.coverage}</p>}</div>
           {result && submitted && <div className="results-tools"><button type="button" className="finder-clear" onClick={() => navigate('discover','find-your-fit')}>Edit search ↑</button><label className="budget-control">Sort by
             <select value={submitted.sort} disabled={loading || !!pendingEdits} onChange={event => void run({...submitted, sort:event.target.value as SearchForm['sort']})}>
-              <option value="recommended">Recommended</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option>
+              <option value="recommended">{result.searchKind === 'photo' ? 'Closest match' : 'Recommended'}</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option>
             </select>
           </label></div>}
         </div>
@@ -367,7 +412,9 @@ function App() {
         {chips.length > 0 && <div className="filter-chips" aria-label="Applied filters">{chips.map((chip,index) => <span key={chip+index}>{chip}</span>)}</div>}
         {result && submitted?.sort === 'recommended' && result.total > 0 && <details className="ranking-note">
           <summary>Why these items first?</summary>
-          <p>Search uses product names, descriptions and available catalogue evidence. Direct matches appear before related designs within each availability group. Followed brands can move higher among equally relevant matches.</p>
+          <p>{result.searchKind === 'photo'
+            ? 'Photo search compares your image with garment types and colours recorded in the catalogue.'
+            : 'Search uses product names, descriptions and catalogue evidence. Direct matches appear before related designs within each availability group. Followed brands can move higher among equally relevant matches.'}</p>
         </details>}
         {pendingEdits && <p className="source-notice">You’ve changed the filters. Search again to update these results.</p>}
         {result?.confirmed.length ? cards(result.confirmed) : null}

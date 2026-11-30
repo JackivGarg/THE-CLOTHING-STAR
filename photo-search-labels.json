@@ -1,0 +1,27 @@
+{
+  "garments": {
+    "cap": "baseball cap",
+    "hoodie": "hoodie",
+    "sweatshirt": "crewneck sweatshirt",
+    "sweater": "knit sweater",
+    "tee": "T-shirt",
+    "shirt": "button-up shirt",
+    "jeans": "denim jeans",
+    "shorts": "shorts",
+    "trousers": "long trousers",
+    "jacket": "jacket",
+    "vest": "sleeveless tank top",
+    "dress": "dress",
+    "skirt": "skirt",
+    "co_ord": "matching top and bottoms",
+    "bag": "bag",
+    "socks": "socks",
+    "scarf": "scarf",
+    "pendant": "pendant necklace"
+  },
+  "colours": [
+    "black", "white", "blue", "red", "green", "brown", "pink", "beige",
+    "grey", "navy", "cream", "olive", "purple", "yellow", "orange", "maroon",
+    "indigo", "charcoal"
+  ]
+}

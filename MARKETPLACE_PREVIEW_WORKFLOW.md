@@ -16,7 +16,13 @@ Hosted search can use the same search engine with the active published catalogue
 
 On 21 November 2026 the private preview applied 34 reviewed variants and section labels on 318 products. The JNORSS Metallica Electric Thrash Omen hoodie in L returned ₹1,499 with its reviewed check time and unknown fulfilment. The newly reviewed unavailable Thorn Vein XL no longer matched. The Bonkers Signature Heavyweight hoodie in M matched the ₹1,799 price rather than the older ₹1,599 value. Search cards and comparison use the same selected variant and offer check label. The hosted view contained zero published rows at verification.
 
-## Private photo pilot
+## Search by clothing photo
+
+On a machine with Python, Pillow, NumPy, ONNX Runtime and tokenizers, run `python scripts/prepare-photo-search.py` from the repository. It prepares the pinned model and garment descriptions under ignored `data/photo-search/`. Restart the API after preparing them. With `PHOTO_SEARCH_MODELS` you can point the API at a different prepared directory.
+
+The same search form accepts text, a photo, or both with the existing filters. Photo ranking compares the reference with recorded garment categories and colours. Query photos are processed locally by the API in memory. The preview can search its collected catalogue, and a hosted API searches its published catalogue.
+
+## Product photo matching pilot
 
 Use Python with Pillow, NumPy and ONNX Runtime, plus the pinned model from the [benchmark](BACKEND_COMPLETION_PLAN.md#4-add-photo-search-without-a-paid-inference-service). Store inputs and derived files under the ignored `data/` directory. The manifest has an `assets` array. An approved entry uses this shape.
 
